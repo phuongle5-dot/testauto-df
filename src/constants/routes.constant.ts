@@ -13,7 +13,10 @@ export const ROUTES = {
   LOGIN: '/auth/login',
 
   /** Đường dẫn đến danh sách quản lý khách hàng */
-  CUSTOMER_LIST: '/customer',
+  CUSTOMER_LIST: '/patient-records-management',
+
+  /** Đường dẫn đến trang Quản lý lịch hẹn */
+  CALENDAR: '/calendar',
 
   /** Đường dẫn trang chủ / dashboard */
   DASHBOARD: '/',

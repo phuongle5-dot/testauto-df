@@ -11,11 +11,16 @@
 
 # 2. Thư viện phụ thuộc và thư mục sinh ra khi chạy Playwright test
 node_modules/
-/test-results/         # Chứa video, ảnh chụp màn hình khi test thất bại
-/playwright-report/    # Báo cáo HTML sau khi hoàn tất test
-/blob-report/          # Báo cáo dạng blob phục vụ merge report trên CI
-/playwright/.cache/    # Cache của Playwright
-/playwright/.auth/     # Lưu session/cookies đăng nhập (tránh lộ session)
+# Chứa video, ảnh chụp màn hình khi test thất bại
+/test-results/
+# Báo cáo HTML sau khi hoàn tất test
+/playwright-report/
+# Báo cáo dạng blob phục vụ merge report trên CI
+/blob-report/
+# Cache của Playwright
+/playwright/.cache/
+# Lưu session/cookies đăng nhập (tránh lộ session)
+/playwright/.auth/
 
 # 3. File rác từ hệ điều hành & file log
 .DS_Store

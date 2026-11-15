@@ -82,19 +82,46 @@ export default defineConfig({
     video: 'retain-on-failure',
   },
 
-  // Danh sách các trình duyệt sẽ thực thi test
+  // Danh sách các trình duyệt & setup sẽ thực thi test
   projects: [
+    // 1. Setup: Đăng nhập 1 lần duy nhất và lưu session vào playwright/.auth/user.json
+    {
+      name: 'setup',
+      testMatch: /.*\.setup\.ts/,
+    },
+    // 2. Các test màn hình Login chạy không cần session có sẵn
+    {
+      name: 'login-chromium',
+      testMatch: /login\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    // 3. Các test nghiệp vụ dùng lại session đã đăng nhập từ setup
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      testIgnore: [/login\.spec\.ts/, /.*\.setup\.ts/],
+      dependencies: ['setup'],
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: 'playwright/.auth/user.json',
+      },
     },
     {
       name: 'firefox',
-      use: { ...devices['Desktop Firefox'] },
+      testIgnore: [/login\.spec\.ts/, /.*\.setup\.ts/],
+      dependencies: ['setup'],
+      use: {
+        ...devices['Desktop Firefox'],
+        storageState: 'playwright/.auth/user.json',
+      },
     },
     {
       name: 'webkit',
-      use: { ...devices['Desktop Safari'] },
+      testIgnore: [/login\.spec\.ts/, /.*\.setup\.ts/],
+      dependencies: ['setup'],
+      use: {
+        ...devices['Desktop Safari'],
+        storageState: 'playwright/.auth/user.json',
+      },
     },
   ],
 });

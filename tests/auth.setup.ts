@@ -17,14 +17,16 @@ import * as path from 'path';
 const authFile = path.resolve(__dirname, '../playwright/.auth/user.json');
 
 setup('Authenticate user session', async ({ loginPage, page }) => {
+  setup.setTimeout(60000);
   // 1. Mở trang đăng nhập
   await loginPage.open();
 
   // 2. Thực hiện đăng nhập với thông tin tài khoản hợp lệ
   await loginPage.login(ENV.CLINIC_CODE, ENV.ADMIN_USERNAME, ENV.ADMIN_PASSWORD);
 
-  // 3. Đảm bảo đã rời khỏi màn hình đăng nhập
+  // 3. Đảm bảo đã rời khỏi màn hình đăng nhập & đóng popup thông báo nếu có
   await expect(page).not.toHaveURL(/.*\/auth\/login.*/);
+  await loginPage.dismissNotificationModalIfPresent();
 
   // 4. Lưu trạng thái phiên làm việc (cookies, local storage) vào file json
   await page.context().storageState({ path: authFile });

@@ -12,14 +12,14 @@
 
 import { test, expect } from '../src/fixtures/test.fixture';
 import { createValidCustomerData } from '../src/data/mock/customer.data';
-import { ENV } from '../src/constants/env.constant';
+import { ROUTES } from '../src/constants/routes.constant';
 
 test.describe('DentalFlow - Quản lý khách hàng Suite', () => {
-  // Hook chạy trước mỗi bài test: Đăng nhập hệ thống và chuyển đến màn hình Quản lý khách hàng
-  test.beforeEach(async ({ loginPage, customerPage }) => {
-    await loginPage.open();
-    await loginPage.login(ENV.CLINIC_CODE, ENV.ADMIN_USERNAME, ENV.ADMIN_PASSWORD);
-    await customerPage.navigateToCustomerList();
+  // Hook chạy trước mỗi bài test: Dùng sẵn session đã đăng nhập từ auth.setup.ts và mở màn hình QLKH
+  test.beforeEach(async ({ page, loginPage, customerPage }) => {
+    await page.goto(ROUTES.CUSTOMER_LIST);
+    await loginPage.dismissNotificationModalIfPresent();
+    await customerPage.waitForPageLoaded();
   });
 
   test('TC01: Thêm mới hồ sơ khách hàng thành công với dữ liệu hợp lệ', async ({ customerPage, page }) => {

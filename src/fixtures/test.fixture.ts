@@ -12,12 +12,14 @@
 import { test as baseTest } from '@playwright/test';
 import { LoginPage } from '../pages/login.page';
 import { CustomerPage } from '../pages/customer.page';
+import { CustomerDetailPage } from '../pages/customer-detail.page';
 import { SidebarComponent } from '../components/sidebar.component';
 
 /** Kiểu dữ liệu định nghĩa các Fixture được cung cấp cho bài test */
 type AppFixtures = {
   loginPage: LoginPage;
   customerPage: CustomerPage;
+  customerDetailPage: CustomerDetailPage;
   sidebar: SidebarComponent;
 };
 
@@ -30,6 +32,9 @@ export const test = baseTest.extend<AppFixtures>({
   },
   customerPage: async ({ page }, use) => {
     await use(new CustomerPage(page));
+  },
+  customerDetailPage: async ({ page }, use) => {
+    await use(new CustomerDetailPage(page));
   },
   sidebar: async ({ page }, use) => {
     await use(new SidebarComponent(page));

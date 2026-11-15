@@ -15,7 +15,11 @@ export class SidebarComponent {
   readonly customerMenuLink: Locator;
 
   constructor(private readonly page: Page) {
-    this.customerMenuLink = page.getByRole('link', { name: 'Quản lý khách hàng' });
+    // Ưu tiên href để hoạt động cả khi Sidebar đang thu gọn (chỉ hiện icon) lẫn mở rộng
+    this.customerMenuLink = page
+      .locator('a[href="/patient-records-management"]')
+      .or(page.getByRole('link', { name: 'Quản lý khách hàng' }))
+      .first();
   }
 
   /**

@@ -184,25 +184,18 @@ export class LoginPage extends BasePage {
   async dismissNotificationModalIfPresent(): Promise<void> {
     const modal = this.page.locator('.ant-modal, [role="dialog"], .ant-modal-content').first();
 
-    // Định nghĩa 3 nút có thể dùng để đóng popup
-    const candidateButtons = [
-      this.page.getByRole('button', { name: 'Bỏ qua' }),
-      this.page.getByRole('button', { name: 'Không hiển thị lại' }),
-      this.page.locator('button.ant-modal-close, .ant-modal-close, .ant-modal-close-x, [aria-label="Close"]'),
-    ];
+    // Kết hợp cả 3 nút đóng popup và CHỜ thực sự (tối đa 4s) vì popup thường hiện chậm sau khi chuyển trang
+    const dismissBtn = this.page.getByRole('button', { name: 'Bỏ qua' })
+      .or(this.page.getByRole('button', { name: 'Không hiển thị lại' }))
+      .or(this.page.locator('button.ant-modal-close, .ant-modal-close, .ant-modal-close-x, [aria-label="Close"]'))
+      .first();
 
-    // Lặp qua để click 1 trong 3 nút nếu nhìn thấy
-    for (const btn of candidateButtons) {
-      try {
-        const target = btn.first();
-        if (await target.isVisible({ timeout: 1500 })) {
-          await target.click();
-          await modal.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
-          break; // Đã đóng popup thành công
-        }
-      } catch {
-        // Tiếp tục kiểm tra nút tiếp theo
-      }
+    try {
+      await dismissBtn.waitFor({ state: 'visible', timeout: 4000 });
+      await dismissBtn.click();
+      await modal.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+    } catch {
+      // Không có popup xuất hiện trong 4s -> bỏ qua ngay
     }
   }
 
@@ -216,27 +209,28 @@ export class LoginPage extends BasePage {
     await this.dismissNotificationModalIfPresent();
     await this.page.waitForTimeout(500);
 
-    // Bước 2: Tìm trigger menu tài khoản trên thanh header
-    const userMenu = this.page.locator('.ant-dropdown-trigger, .user-dropdown, .header-user, [class*="avatar"]')
-      .or(this.page.getByText('Nguyễn Thị Thu Hà'))
+    // Bước 2: Tìm chính xác menu tài khoản ở góc trên bên phải (ưu tiên tên user trước các selector chung)
+    const userMenu = this.page.getByText('Nguyễn Thị Thu Hà')
       .or(this.page.getByText(AUTH_TEST_DATA.USER_VALID))
+      .or(this.page.locator('header .ant-dropdown-trigger, .ant-layout-header .ant-dropdown-trigger'))
       .first();
 
-    await userMenu.waitFor({ state: 'visible', timeout: 8000 });
+    await userMenu.waitFor({ state: 'visible', timeout: 10000 });
     await userMenu.click();
 
-    // Bước 3: Tìm và click nút "Đăng xuất" trong dropdown menu
-    const logoutBtn = this.page.locator('.ant-dropdown, .ant-dropdown-menu, body')
-      .getByRole('menuitem', { name: /Đăng xuất/i })
+    // Bước 3: Tìm và click "Đăng xuất" trong dropdown hoặc popover đang hiển thị
+    const logoutBtn = this.page.locator('.ant-dropdown:visible, .ant-popover:visible')
+      .getByText(/Đăng xuất/i)
+      .or(this.page.getByRole('menuitem', { name: /Đăng xuất/i }))
       .or(this.page.getByText('Đăng xuất'))
       .first();
 
-    await logoutBtn.waitFor({ state: 'visible', timeout: 5000 });
+    await logoutBtn.waitFor({ state: 'visible', timeout: 8000 });
     await logoutBtn.click();
 
     // Bước 4: Chờ hệ thống điều hướng về màn hình Đăng nhập
     await this.page.waitForURL((url) => url.pathname.includes('/auth/login'), {
-      timeout: 10000,
+      timeout: 15000,
     });
   }
 
