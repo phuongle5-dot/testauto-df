@@ -377,6 +377,14 @@
   3. Nếu đã có vật tư trong bảng -> click icon Xóa vật tư -> xác nhận xóa.
 - **Expected Result:** Hiển thị đúng thông báo lỗi khi thiếu vật tư hoặc số lượng không hợp lệ; xóa vật tư tiêu hao thành công.
 
+### AUTO-KDT-21: Tạo Bệnh án điện tử & Xem Bệnh án điện tử
+- **Nhóm:** Bệnh án điện tử | **Priority:** High
+- **Pre-condition:** Có ít nhất 1 phiếu khám trong Tab Khám & Điều trị
+- **Test Steps & Data:**
+  1. Click nút **"Tạo Bệnh án điện tử"** trên header phiếu khám -> Click **"Xác nhận"** ở popup xác nhận -> kiểm tra mở tab/popup Bệnh án điện tử.
+  2. Quay lại phiếu khám -> Click **"Xem Bệnh án điện tử"**.
+- **Expected Result:** Tạo thành công Bệnh án điện tử, hiển thị nút **"Xem Bệnh án điện tử"** và mở đúng tab xem bệnh án mới.
+
 ---
 
 ## 5. TAB ĐƠN THUỐC (`TDT`)
@@ -400,16 +408,30 @@
   3. Nhập Tên đơn thuốc > 150 ký tự.
 - **Expected Result:** Hiển thị lỗi required tại các trường thiếu, toast `"Bạn phải chọn ít nhất 1 thuốc hoặc đơn thuốc"`, lỗi độ dài tối đa 150 ký tự.
 
-### AUTO-TDT-03: Cập nhật đơn thuốc, thêm/bớt thuốc & Xóa đơn thuốc chưa submit
+### AUTO-TDT-03: Cập nhật thông tin đơn thuốc
 - **Nhóm:** Cập nhật & Xóa | **Priority:** High
 - **Pre-condition:** Có đơn thuốc chưa submit
 - **Test Steps & Data:**
-  1. Click icon Edit -> xóa 1 thuốc, thêm 2 thuốc -> Lưu.
-  2. Kiểm tra icon Edit/Xóa bị ẩn khi đơn thuốc đã submit.
-  3. Click icon Xóa -> Xác nhận xóa.
-- **Expected Result:** Cập nhật đúng danh sách thuốc; đơn đã submit không cho sửa/xóa; xóa thành công đơn chưa submit.
+  1. Click icon Sửa (biểu tượng bút) trên dòng đơn thuốc -> cập nhật Tên đơn thuốc / Bác sĩ / Lời dặn -> Click **"Lưu thông tin"**.
+- **Expected Result:** Cập nhật thành công, đóng popup và hiển thị thông tin mới trên bảng Danh sách đơn thuốc.
 
-### AUTO-TDT-04: Thêm mới thuốc nhanh trong popup & validate trường bắt buộc
+### AUTO-TDT-04: Thêm / Bớt thuốc trong đơn thuốc khi chỉnh sửa
+- **Nhóm:** Cập nhật & Xóa | **Priority:** High
+- **Pre-condition:** Có đơn thuốc chưa submit
+- **Test Steps & Data:**
+  1. Click icon Sửa trên dòng đơn thuốc -> bấm **"Thêm thuốc"** -> tích chọn thuốc -> xác nhận.
+  2. Bấm icon Xóa ở 1 dòng thuốc trong bảng chi tiết thuốc (khi còn >= 2 thuốc) -> Click **"Lưu thông tin"**.
+- **Expected Result:** Thêm/bớt thuốc thành công và lưu được đơn thuốc sau khi chỉnh sửa.
+
+### AUTO-TDT-05: Xóa đơn thuốc chưa submit (Hủy xóa & Xác nhận xóa)
+- **Nhóm:** Cập nhật & Xóa | **Priority:** High
+- **Pre-condition:** Có đơn thuốc chưa submit
+- **Test Steps & Data:**
+  1. Click icon Xóa (thùng rác) trên dòng đơn thuốc -> Click **"Hủy bỏ"** / **"Không"** -> kiểm tra đơn thuốc vẫn giữ nguyên.
+  2. Click icon Xóa lại -> Click **"Xác nhận"** / **"Có"**.
+- **Expected Result:** Hủy giữ nguyên dòng đơn thuốc; Xác nhận xóa thành công và số dòng giảm đi 1.
+
+### AUTO-TDT-06: Thêm mới thuốc nhanh trong popup & validate trường bắt buộc
 - **Nhóm:** Thêm thuốc mới | **Priority:** Medium
 - **Pre-condition:** Role có quyền thêm thuốc
 - **Test Steps & Data:**
@@ -487,14 +509,27 @@
   3. Đổi trạng thái sang `Hủy lịch hẹn`.
 - **Expected Result:** Toast `"Cập nhật thành công!"`, trạng thái cập nhật đúng trên bảng; khi chọn "Hẹn lại sau" bắt buộc hiển thị popup nhập lý do và lưu đúng vào cột Lý do hẹn lại.
 
-### AUTO-LH-04: Cập nhật, Xóa lịch hẹn & Lọc theo bộ lọc thời gian
+### AUTO-LH-04: Cập nhật thông tin lịch hẹn
 - **Nhóm:** Sửa/Xóa/Lọc | **Priority:** High
-- **Pre-condition:** Có dữ liệu lịch hẹn
+- **Pre-condition:** Có dữ liệu lịch hẹn chưa hoàn thành
 - **Test Steps & Data:**
-  1. Lọc theo Hôm nay / Tuần trước / Tháng này.
-  2. Click Sửa -> thay đổi thông tin -> Lưu.
-  3. Click Xóa (khi trạng thái Chưa đến) -> Xác nhận.
-- **Expected Result:** Lọc trả về đúng bản ghi trong khoảng thời gian; sửa/xóa hoạt động đúng (trạng thái Đã xong ẩn icon sửa/xóa).
+  1. Click icon Sửa (`.icon-action.edit-table`) -> thay đổi loại lịch / thông tin / Ghi chú -> Click **"Cập nhật"**.
+- **Expected Result:** Đóng popup và cập nhật đúng thông tin lịch hẹn trên bảng (trạng thái Đã xong ẩn icon sửa/xóa).
+
+### AUTO-LH-05: Xóa lịch hẹn (Hủy bỏ & Xác nhận xóa)
+- **Nhóm:** Sửa/Xóa/Lọc | **Priority:** High
+- **Pre-condition:** Có dữ liệu lịch hẹn chưa hoàn thành
+- **Test Steps & Data:**
+  1. Click icon Xóa (`.icon-action.delete-table`) -> Click **"Hủy bỏ"** -> kiểm tra dòng vẫn giữ nguyên.
+  2. Click icon Xóa lại -> Click **"Xác nhận"**.
+- **Expected Result:** Hủy giữ nguyên; Xác nhận xóa thành công và số dòng giảm đi 1.
+
+### AUTO-LH-06: Lọc lịch hẹn theo bộ lọc thời gian
+- **Nhóm:** Sửa/Xóa/Lọc | **Priority:** High
+- **Pre-condition:** Đang ở Tab Lịch hẹn
+- **Test Steps & Data:**
+  1. Mở bộ lọc thời gian (`RangePicker`) -> chọn khoảng ngày bắt đầu / kết thúc.
+- **Expected Result:** Bảng hiển thị danh sách lịch hẹn theo đúng khoảng thời gian đã chọn.
 
 ---
 

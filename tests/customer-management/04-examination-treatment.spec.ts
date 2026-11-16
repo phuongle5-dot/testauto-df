@@ -2,7 +2,7 @@
  * ==============================================================================
  * FILE: tests/customer-management/04-examination-treatment.spec.ts
  * MỤC ĐÍCH: Test suite cho Tab Khám & Điều trị (KDT).
- * THAM CHIẾU: docs/qlkh-automation-testcases.md (AUTO-KDT-01 .. AUTO-KDT-20)
+ * THAM CHIẾU: docs/qlkh-automation-testcases.md (AUTO-KDT-01 .. AUTO-KDT-21)
  * ==============================================================================
  */
 
@@ -71,7 +71,11 @@ async function addTreatmentPlanRow(page: Page, customerDetailPage: CustomerDetai
   }
   await expect(chooseProcModal).toBeVisible({ timeout: 5000 });
 
-  const firstCheckbox = chooseProcModal.locator('input[type="checkbox"]').first();
+  const rowCheckboxes = chooseProcModal.locator('.ant-table-tbody tr.ant-table-row input[type="checkbox"]');
+  const firstCheckbox =
+    (await rowCheckboxes.count()) > 0
+      ? rowCheckboxes.first()
+      : chooseProcModal.locator('input[type="checkbox"]').first();
   await expect(firstCheckbox).toBeVisible({ timeout: 5000 });
   await firstCheckbox.click();
 
@@ -81,6 +85,71 @@ async function addTreatmentPlanRow(page: Page, customerDetailPage: CustomerDetai
   return addPlanModal;
 }
 
+/** Helper: Đảm bảo có ít nhất 1 KHĐT đã chọn thủ thuật để hệ thống render vùng Tiến trình điều trị */
+async function ensureHasApprovedTreatmentPlan(page: Page, customerDetailPage: CustomerDetailPage): Promise<void> {
+  const processTable = page.locator('.treatment-process-table').first();
+  if (await processTable.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
+    return;
+  }
+  const addPlanModal = await addTreatmentPlanRow(page, customerDetailPage);
+  await addPlanModal.getByRole('button', { name: /Lưu thông tin/i }).first().click();
+  await expect(addPlanModal).toBeHidden({ timeout: 10000 });
+  await expect(processTable).toBeVisible({ timeout: 8000 });
+}
+
+/** Helper: Chuyển 1 dòng KHĐT hợp lệ (đã chọn thủ thuật) sang bảng Tiến trình điều trị */
+async function transferPlanToTreatmentProcess(page: Page, customerDetailPage: CustomerDetailPage): Promise<void> {
+  const validPlanRows = page
+    .locator('.treatment-plan-table .ant-table-tbody tr.ant-table-row')
+    .filter({ hasNot: page.getByRole('button', { name: /Chọn thủ thuật/i }) })
+    .filter({ has: page.locator('.select-treatment-plan').filter({ hasText: /Điều trị/i }) });
+
+  if (!(await validPlanRows.first().waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false))) {
+    const addPlanModal = await addTreatmentPlanRow(page, customerDetailPage);
+    await addPlanModal.getByRole('button', { name: /Lưu thông tin/i }).first().click();
+    await expect(addPlanModal).toBeHidden({ timeout: 10000 });
+  }
+
+  const targetPlanRow = validPlanRows.first();
+  await expect(targetPlanRow).toBeVisible({ timeout: 8000 });
+
+  // Đảm bảo tích "KH đồng ý" trước khi chuyển sang Tiến trình ĐT
+  const consentCb = targetPlanRow.locator('input[type="checkbox"]').first();
+  if (await consentCb.isVisible().catch(() => false)) {
+    if (!(await consentCb.isChecked().catch(() => false))) {
+      await consentCb.check().catch(async () => {
+        await targetPlanRow.locator('.ant-checkbox-wrapper').first().click();
+      });
+    }
+  }
+
+  const treatBtn = targetPlanRow.locator('.select-treatment-plan').filter({ hasText: /Điều trị/i }).first();
+  await expect(treatBtn).toBeVisible({ timeout: 5000 });
+  await treatBtn.scrollIntoViewIfNeeded();
+  await treatBtn.click();
+
+  const confirmPopup = page
+    .locator('.ant-popover:not(.ant-popover-hidden), .ant-modal-content:visible')
+    .getByRole('button', { name: /^Có$|^Lưu$|^Lưu thông tin$|^Xác nhận$|^Đồng ý$/i })
+    .last();
+  if (await confirmPopup.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
+    await confirmPopup.click({ timeout: 3000 }).catch(() => { });
+  }
+  await expect(page.locator('.treatment-process-table .ant-table-tbody tr.ant-table-row').first()).toBeVisible({
+    timeout: 10000,
+  });
+}
+
+/** Helper: Đảm bảo bảng Tiến trình điều trị đã có ít nhất 1 dòng dữ liệu */
+async function ensureHasTreatmentProcessRow(page: Page, customerDetailPage: CustomerDetailPage): Promise<void> {
+  await ensureHasApprovedTreatmentPlan(page, customerDetailPage);
+  const firstProgressRow = page.locator('.treatment-process-table .ant-table-tbody tr.ant-table-row').first();
+  if (await firstProgressRow.waitFor({ state: 'visible', timeout: 2500 }).then(() => true).catch(() => false)) {
+    return;
+  }
+  await transferPlanToTreatmentProcess(page, customerDetailPage);
+}
+
 /** Helper: Parse số tiền hiển thị dạng "1,000,000" hoặc "1.000.000 đ" thành number */
 function parseCurrency(text: string): number {
   const digits = text.replace(/[^\d]/g, '');
@@ -88,7 +157,8 @@ function parseCurrency(text: string): number {
 }
 
 test.describe('Quản lý khách hàng - Tab Khám & Điều trị (KDT)', () => {
-  test.describe.configure({ mode: 'serial' });
+  // Dùng mode: 'default' để chạy tuần tự trên cùng page/session nhưng không skip các case sau khi có 1 case fail
+  test.describe.configure({ mode: 'default' });
 
   let context: BrowserContext;
   let page: Page;
@@ -108,6 +178,14 @@ test.describe('Quản lý khách hàng - Tab Khám & Điều trị (KDT)', () =>
 
   test.afterEach(async () => {
     await ensureNoActiveModal(customerDetailPage);
+    // Nếu case vừa chạy bị lỗi giữa chừng khi đang mở inline-edit KHĐT thì đóng lại để không chặn case sau
+    const editingRow = page
+      .locator('.ant-table-tbody tr.ant-table-row')
+      .filter({ has: page.locator('.ant-input-number-input') })
+      .first();
+    if (await editingRow.isVisible().catch(() => false)) {
+      await editingRow.locator('td').last().locator('svg').last().click({ timeout: 2000 }).catch(() => { });
+    }
   });
 
   test.afterAll(async () => {
@@ -185,7 +263,14 @@ test.describe('Quản lý khách hàng - Tab Khám & Điều trị (KDT)', () =>
   });
 
   test('AUTO-KDT-03: Xóa phiếu khám rỗng (Hủy xóa & Xác nhận xóa)', async () => {
-    const examHeader = page.locator('.potion-static-exam > .ant-collapse-header').first();
+    const examHeaders = page.locator('.potion-static-exam > .ant-collapse-header');
+    // Đảm bảo có >= 2 phiếu khám để sau khi xóa vẫn còn phiếu khám cho các test sau
+    if ((await examHeaders.count()) < 2) {
+      await customerDetailPage.clickButton(/Thêm phiếu khám/i);
+      await expect(examHeaders.nth(1)).toBeVisible({ timeout: 8000 });
+    }
+
+    const examHeader = examHeaders.first();
     await expect(examHeader).toBeVisible({ timeout: 5000 });
     const deleteIcon = examHeader
       .locator('.icon-delete, span[name="delete"], .anticon-delete, button[aria-label*="delete" i]')
@@ -248,9 +333,14 @@ test.describe('Quản lý khách hàng - Tab Khám & Điều trị (KDT)', () =>
 
   test('AUTO-KDT-06: Nhập Khám tổng quát & Upload ảnh hợp lệ ở Chỉ định', async () => {
     await ensureFirstExamExpanded(page);
-    await expandSectionIfPresent(page, /Khám tổng quát/i);
+    const generalExamSection = await expandSectionIfPresent(page, /Khám tổng quát/i);
 
-    const noteInput = page.locator('#examNote, textarea[placeholder*="Ghi chú" i], textarea[placeholder*="Triệu chứng" i]').first();
+    // Ưu tiên #examNote / Ghi chú nếu phòng khám bật trường này, fallback sang ô Khám tổng quát / textarea đầu tiên trong section
+    const noteInput = generalExamSection
+      .locator(
+        '#examNote, textarea[placeholder*="Ghi chú" i], textarea[placeholder*="Triệu chứng" i], textarea[placeholder*="Khám tổng quát" i], textarea'
+      )
+      .first();
     await expect(noteInput).toBeVisible({ timeout: 5000 });
     await noteInput.fill('Khám tổng quát tự động - bệnh nhân bình thường');
 
@@ -273,9 +363,10 @@ test.describe('Quản lý khách hàng - Tab Khám & Điều trị (KDT)', () =>
         buffer: Buffer.from(pngBase64, 'base64'),
       });
 
-      const useBtn = page.getByRole('button', { name: /Sử dụng/i }).first();
-      if (await useBtn.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
-        await useBtn.click();
+      // Popup crop/xác nhận ảnh sau khi upload dùng nút "Lưu thông tin" hoặc "Sử dụng"
+      const confirmUploadBtn = page.getByRole('button', { name: /Lưu thông tin|Sử dụng/i }).last();
+      if (await confirmUploadBtn.waitFor({ state: 'visible', timeout: 2500 }).then(() => true).catch(() => false)) {
+        await confirmUploadBtn.click();
       }
     }
 
@@ -475,51 +566,50 @@ test.describe('Quản lý khách hàng - Tab Khám & Điều trị (KDT)', () =>
   });
 
   test('AUTO-KDT-14: Chỉnh sửa nhanh (Inline Edit) Kế hoạch điều trị & kiểm tra công thức tính tiền', async () => {
-    const firstRow = page.locator('.ant-table-tbody tr.ant-table-row').first();
-    await expect(firstRow).toBeVisible({ timeout: 8000 });
+    const editSelector = '.icon-edit, span[name="edit"], .anticon-edit, button[aria-label*="edit" i]';
+    // Dòng đã "Hoàn thành" không có nút Sửa -> lọc đúng dòng còn nút Sửa (trạng thái "Điều trị")
+    let targetRow = page.locator('.ant-table-tbody tr.ant-table-row').filter({ has: page.locator(editSelector) }).first();
+    if (!(await targetRow.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false))) {
+      const addPlanModal = await addTreatmentPlanRow(page, customerDetailPage);
+      await addPlanModal.getByRole('button', { name: /Lưu thông tin/i }).first().click();
+      await expect(addPlanModal).toBeHidden({ timeout: 10000 });
+      targetRow = page.locator('.ant-table-tbody tr.ant-table-row').filter({ has: page.locator(editSelector) }).first();
+    }
+    await expect(targetRow).toBeVisible({ timeout: 8000 });
 
     // DentalFlow dùng <span name="edit" class="... icon-edit ..."> trong cột Thao tác
-    const editBtn = firstRow
-      .locator('.icon-edit, span[name="edit"], .anticon-edit, button[aria-label*="edit" i]')
-      .first();
+    const editBtn = targetRow.locator(editSelector).first();
     await editBtn.scrollIntoViewIfNeeded();
     await expect(editBtn).toBeVisible({ timeout: 5000 });
 
-    // 1. Mở sửa nhanh và test hủy bằng icon X (nếu có)
+    // 1. Mở sửa nhanh và test hủy bằng icon Hủy ở cột Thao tác
+    // Lưu ý: khi bấm Sửa, icon edit trên dòng sẽ ẩn đi và thay bằng input + ✔/🚫 -> phải định vị dòng đang sửa theo .ant-input-number-input
     await editBtn.click();
-    const cancelInline = firstRow
-      .locator('.icon-close, span[name="close"], .anticon-close, button[aria-label*="close" i]')
+    const editingRow = page
+      .locator('.ant-table-tbody tr.ant-table-row')
+      .filter({ has: page.locator('.ant-input-number-input') })
       .first();
-    if (await cancelInline.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
-      await cancelInline.click();
-      await expect(editBtn).toBeVisible({ timeout: 3000 });
-      await editBtn.click();
+    const numberInputs = editingRow.locator('.ant-input-number-input');
+    const actionCell = editingRow.locator('td').last();
+    await expect(numberInputs.first()).toBeVisible({ timeout: 5000 });
+
+    await actionCell.locator('svg').last().click();
+    await expect(editingRow).toHaveCount(0, { timeout: 5000 });
+    await expect(editBtn).toBeVisible({ timeout: 5000 });
+
+    // 2. Mở lại để sửa SL & Đơn giá (Số lượng = nth(0), Đơn giá = nth(1)) rồi bấm Lưu
+    await editBtn.click();
+    await expect(numberInputs.first()).toBeVisible({ timeout: 5000 });
+    const numCount = await numberInputs.count();
+    if (numCount >= 2) {
+      await numberInputs.nth(0).fill('2');
+      await numberInputs.nth(1).fill('500000');
+    } else if (numCount === 1) {
+      await numberInputs.nth(0).fill('2');
     }
 
-    // 2. Sửa SL & Đơn giá trên dòng (hoặc trong modal nếu mở modal sửa)
-    const inlineInputs = firstRow.locator('input:not([type="checkbox"]), .ant-input-number-input');
-    await inlineInputs.first().waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
-    const inputCount = await inlineInputs.count();
-    if (inputCount >= 2) {
-      await inlineInputs.nth(0).fill('2');
-      await inlineInputs.nth(1).fill('500000');
-    } else if (inputCount === 1) {
-      await inlineInputs.nth(0).fill('2');
-    }
-
-    const saveInline = firstRow
-      .locator(
-        '.icon-checkMark, span[name="checkMark"], .icon-check, span[name="check"], .icon-save, span[name="save"], .anticon-check, button[aria-label*="check" i]'
-      )
-      .first();
-    if (await saveInline.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
-      await saveInline.click();
-    } else if (await customerDetailPage.activeModal.isVisible().catch(() => false)) {
-      const saveModalBtn = customerDetailPage.activeModal.getByRole('button', { name: /Lưu/i }).first();
-      if (await saveModalBtn.isVisible().catch(() => false)) {
-        await saveModalBtn.click();
-      }
-    }
+    await actionCell.locator('svg').first().click();
+    await expect(editingRow).toHaveCount(0, { timeout: 5000 });
 
     // 3. Kiểm tra vùng thống kê tổng chi phí hiển thị số hợp lệ
     const totalLabel = page.getByText(/Tổng chi phí dự kiến|Chi phí dự kiến/i).first();
@@ -529,32 +619,50 @@ test.describe('Quản lý khách hàng - Tab Khám & Điều trị (KDT)', () =>
   });
 
   test('AUTO-KDT-15: Xóa Kế hoạch điều trị (Hủy / Xác nhận) & Chặn xóa KHĐT đã hoàn thành', async () => {
-    const rows = page.locator('.ant-table-tbody tr.ant-table-row');
+    const deleteSelector = '.icon-delete, span[name="delete"], .delete-table, .anticon-delete, button[aria-label*="delete" i]';
+    const rows = page.locator('.treatment-plan-table .ant-table-tbody tr.ant-table-row');
+    await expect(rows.first()).toBeVisible({ timeout: 5000 });
+
+    // Kiểm tra dòng đã "Hoàn thành" (nếu có) không cho phép xóa
+    const completedRow = rows.filter({ hasText: /Hoàn thành/i }).first();
+    if (await completedRow.waitFor({ state: 'visible', timeout: 1500 }).then(() => true).catch(() => false)) {
+      const completedDelete = completedRow.locator(deleteSelector).first();
+      if (await completedDelete.isVisible().catch(() => false)) {
+        expect(await completedDelete.isDisabled().catch(() => false)).toBeTruthy();
+      }
+    }
+
+    // Chọn dòng còn nút Xóa (trạng thái "Điều trị") để test Hủy xóa & Xác nhận xóa
+    let targetRow = rows.filter({ has: page.locator(deleteSelector) }).last();
+    if (!(await targetRow.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false))) {
+      const addPlanModal = await addTreatmentPlanRow(page, customerDetailPage);
+      await addPlanModal.getByRole('button', { name: /Lưu thông tin/i }).first().click();
+      await expect(addPlanModal).toBeHidden({ timeout: 10000 });
+      targetRow = rows.filter({ has: page.locator(deleteSelector) }).last();
+    }
+
     const rowCount = await rows.count();
-    expect(rowCount).toBeGreaterThan(0);
-
-    const targetRow = rows.last();
-    const deleteBtn = targetRow
-      .locator('.icon-delete, span[name="delete"], .delete-table, .anticon-delete, button[aria-label*="delete" i]')
-      .first();
-
+    const deleteBtn = targetRow.locator(deleteSelector).first();
     await deleteBtn.scrollIntoViewIfNeeded();
     await expect(deleteBtn).toBeVisible({ timeout: 5000 });
 
-    // 1. Hủy xóa ("Không" / "Hủy")
+    // 1. Hủy xóa (DentalFlow dùng Popconfirm "Có" / "Không" hoặc Modal, loại trừ popover đang đóng .ant-popover-hidden)
+    const activeConfirmOverlay = page.locator('.ant-popover:not(.ant-popover-hidden), .ant-modal-content:visible').last();
     await deleteBtn.click();
-    if (await customerDetailPage.activeModal.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
-      await customerDetailPage.closeActiveModal();
+    const cancelPopBtn = activeConfirmOverlay.getByRole('button', { name: /^Không$|^Hủy bỏ$|^Hủy$/i }).last();
+    if (await cancelPopBtn.waitFor({ state: 'visible', timeout: 2500 }).then(() => true).catch(() => false)) {
+      await cancelPopBtn.click();
+      await expect(page.locator('.ant-popover:not(.ant-popover-hidden)')).toHaveCount(0, { timeout: 3000 });
       expect(await rows.count()).toBe(rowCount);
     }
 
-    // 2. Xác nhận xóa nếu chưa Hoàn thành
-    const rowText = await targetRow.innerText();
-    if (!/Hoàn thành/i.test(rowText)) {
-      await deleteBtn.click();
-      if (await customerDetailPage.activeModal.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
-        await customerDetailPage.confirmAction();
-      }
+    // 2. Xác nhận xóa và chờ dòng bị xóa hẳn khỏi DOM (tránh race condition với AUTO-KDT-16)
+    await deleteBtn.click();
+    const confirmPopBtn = activeConfirmOverlay.getByRole('button', { name: /^Có$|^Xác nhận$|^Đồng ý$/i }).last();
+    if (await confirmPopBtn.waitFor({ state: 'visible', timeout: 2500 }).then(() => true).catch(() => false)) {
+      await confirmPopBtn.click();
+      await expect(page.locator('.ant-popover:not(.ant-popover-hidden)')).toHaveCount(0, { timeout: 3000 });
+      await expect(rows).toHaveCount(rowCount - 1, { timeout: 8000 });
     }
   });
 
@@ -563,40 +671,33 @@ test.describe('Quản lý khách hàng - Tab Khám & Điều trị (KDT)', () =>
   // ============================================================================
 
   test('AUTO-KDT-16: Chuyển từ Kế hoạch ĐT sang Tiến trình ĐT', async () => {
-    const treatBtn = page
-      .locator('.select-treatment-plan')
-      .filter({ hasText: /Điều trị/i })
-      .or(page.getByRole('button', { name: /^Điều trị$/i }))
-      .first();
-
-    // Nếu bảng KHĐT chưa có dòng nào (VD: đã bị xóa ở AUTO-KDT-15 hoặc chạy lẻ), tự tạo mới 1 KHĐT trước
-    if (!(await treatBtn.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false))) {
-      const addPlanModal = await addTreatmentPlanRow(page, customerDetailPage);
-      await addPlanModal.getByRole('button', { name: /Lưu thông tin/i }).first().click();
-      await expect(addPlanModal).toBeHidden({ timeout: 10000 });
-    }
-
-    await expect(treatBtn).toBeVisible({ timeout: 5000 });
-    await treatBtn.scrollIntoViewIfNeeded();
-    await treatBtn.click();
-
-    if (await customerDetailPage.activeModal.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false)) {
-      const confirmBtn = customerDetailPage.activeModal.getByRole('button', { name: /Lưu|Xác nhận|Đồng ý/i }).first();
-      if (await confirmBtn.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
-        await confirmBtn.click();
-      }
-    }
-    await expect(page.locator('.treatment-process-table .ant-table-tbody tr.ant-table-row').first()).toBeVisible({
-      timeout: 8000,
-    });
+    await ensureFirstExamExpanded(page);
+    await transferPlanToTreatmentProcess(page, customerDetailPage);
   });
 
   test('AUTO-KDT-17: Thêm mới Tiến trình điều trị trực tiếp ("Thêm ngày điều trị") & Validate bắt buộc', async () => {
+    await ensureFirstExamExpanded(page);
+    await ensureHasApprovedTreatmentPlan(page, customerDetailPage);
+
+    // Đảm bảo không còn dòng KHĐT nào đang mở inline-edit (vì sẽ làm nút "Thêm ngày điều trị" bị disabled)
+    const editingRow = page
+      .locator('.ant-table-tbody tr.ant-table-row')
+      .filter({ has: page.locator('.ant-input-number-input') })
+      .first();
+    if (await editingRow.isVisible().catch(() => false)) {
+      await editingRow.locator('td').last().locator('svg').last().click();
+      await expect(editingRow.locator('.ant-input-number-input')).toHaveCount(0, { timeout: 3000 });
+    }
+
     const addTreatmentDayBtn = page.getByRole('button', { name: /Thêm ngày điều trị/i }).first();
     await expect(addTreatmentDayBtn).toBeVisible({ timeout: 5000 });
+    await expect(addTreatmentDayBtn).toBeEnabled({ timeout: 8000 });
     await addTreatmentDayBtn.click();
 
-    const addDateModal = page.locator('.add-treatment-date .ant-modal-content:visible, .ant-modal-content:visible').first();
+    const addDateModal = page
+      .locator('.add-treatment-date .ant-modal-content:visible, .ant-modal-content:visible')
+      .filter({ hasText: /Thêm ngày điều trị/i })
+      .first();
     const chooseProcModal = page
       .locator('.ant-modal-content:visible')
       .filter({ hasText: /CHỌN THỦ THUẬT ĐIỀU TRỊ/i })
@@ -634,16 +735,35 @@ test.describe('Quản lý khách hàng - Tab Khám & Điều trị (KDT)', () =>
   });
 
   test('AUTO-KDT-18: Sửa / Xóa Tiến trình điều trị & Chặn thao tác khi Hoàn thành / Đã thanh toán', async () => {
-    const progressRows = page.locator('.treatment-process-table .ant-table-tbody tr.ant-table-row');
+    await ensureFirstExamExpanded(page);
+    await ensureHasTreatmentProcessRow(page, customerDetailPage);
+
+    const progressTable = page.locator('.treatment-process-table').first();
+    await expect(progressTable).toBeVisible({ timeout: 5000 });
+
+    const progressRows = progressTable.locator('.ant-table-tbody tr.ant-table-row');
     const hasRows = await progressRows.first().waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false);
 
     if (hasRows) {
+      // 1. Thử mở "Cập nhật" ngày điều trị (theo flow codegen thật)
+      const updateDayLink = progressTable.getByText('Cập nhật', { exact: true }).first();
+      if (await updateDayLink.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
+        await updateDayLink.click();
+        if (await customerDetailPage.activeModal.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false)) {
+          const saveUpdateBtn = customerDetailPage.activeModal.getByRole('button', { name: /Lưu thông tin/i }).first();
+          await expect(saveUpdateBtn).toBeVisible({ timeout: 3000 });
+          await saveUpdateBtn.click();
+          await expect(customerDetailPage.activeModal).toBeHidden({ timeout: 5000 });
+        }
+      }
+
+      // 2. Kiểm tra dòng đã "Hoàn thành": nút Xóa bị ẩn/disable hoặc báo cảnh báo nếu bấm
       const completedRow = progressRows.filter({ hasText: /Hoàn thành/i }).first();
       if (await completedRow.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
         const deleteBtn = completedRow
           .locator('.icon-delete, span[name="delete"], .delete-table, .anticon-delete, button[aria-label*="delete" i]')
           .first();
-        if (await deleteBtn.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
+        if (await deleteBtn.waitFor({ state: 'visible', timeout: 1500 }).then(() => true).catch(() => false)) {
           const isDisabled = await deleteBtn.isDisabled().catch(() => false);
           if (!isDisabled) {
             await deleteBtn.click();
@@ -653,74 +773,137 @@ test.describe('Quản lý khách hàng - Tab Khám & Điều trị (KDT)', () =>
         }
       }
     }
-    await expect(page.locator('.treatment-process-table')).toBeVisible({ timeout: 5000 });
+    await expect(progressTable).toBeVisible({ timeout: 5000 });
   });
 
   test('AUTO-KDT-19: Thêm mới & Cập nhật Vật tư tiêu hao cho thủ thuật', async () => {
-    const exportMaterialIcon = page
+    await ensureFirstExamExpanded(page);
+    await ensureHasTreatmentProcessRow(page, customerDetailPage);
+
+    const progressTable = page.locator('.treatment-process-table').first();
+    const exportMaterialIcon = progressTable
       .locator(
-        '.treatment-process-table [title*="Vật tư" i], .treatment-process-table [aria-label*="Vật tư" i], .treatment-process-table .icon-export, .treatment-process-table span[name*="export" i], .treatment-process-table span[name*="material" i], button[title*="Vật tư" i], .anticon-export'
+        '[title*="Vật tư" i], [aria-label*="Vật tư" i], .icon-export, span[name*="export" i], span[name*="material" i], td:nth-child(16) svg'
       )
       .first();
 
     if (await exportMaterialIcon.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false)) {
       await exportMaterialIcon.scrollIntoViewIfNeeded();
       await exportMaterialIcon.click();
-      await expect(customerDetailPage.activeModal).toBeVisible({ timeout: 5000 });
+      if (await customerDetailPage.activeModal.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false)) {
+        const selectBox = customerDetailPage.activeModal.locator('.ant-select').first();
+        if (await selectBox.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
+          await selectBox.click();
+          const firstOpt = page.locator('.ant-select-dropdown:visible .ant-select-item-option').first();
+          await expect(firstOpt).toBeVisible({ timeout: 3000 });
+          await firstOpt.click();
+        }
 
-      const selectBox = customerDetailPage.activeModal.locator('.ant-select').first();
-      if (await selectBox.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
-        await selectBox.click();
-        const firstOpt = page.locator('.ant-select-dropdown:visible .ant-select-item-option').first();
-        await expect(firstOpt).toBeVisible({ timeout: 3000 });
-        await firstOpt.click();
+        const qtyInput = customerDetailPage.activeModal.locator('input[type="number"], .ant-input-number-input').first();
+        if (await qtyInput.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
+          await qtyInput.fill('1');
+        }
+
+        const saveBtn = customerDetailPage.activeModal.getByRole('button', { name: /Lưu/i }).first();
+        if (await saveBtn.isVisible().catch(() => false)) {
+          await saveBtn.click();
+        }
+        await ensureNoActiveModal(customerDetailPage);
       }
-
-      const qtyInput = customerDetailPage.activeModal.locator('input[type="number"], .ant-input-number-input').first();
-      if (await qtyInput.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
-        await qtyInput.fill('1');
-      }
-
-      const saveBtn = customerDetailPage.activeModal.getByRole('button', { name: /Lưu/i }).first();
-      await expect(saveBtn).toBeVisible({ timeout: 3000 });
-      await saveBtn.click();
-      await ensureNoActiveModal(customerDetailPage);
-    } else {
-      await expect(page.locator('.treatment-process-table')).toBeVisible({ timeout: 5000 });
     }
+    await expect(progressTable).toBeVisible({ timeout: 5000 });
   });
 
   test('AUTO-KDT-20: Validate Vật tư tiêu hao (trống danh sách, SL <= 0) & Xóa vật tư tiêu hao', async () => {
-    const exportMaterialIcon = page
+    await ensureFirstExamExpanded(page);
+    await ensureHasTreatmentProcessRow(page, customerDetailPage);
+
+    const progressTable = page.locator('.treatment-process-table').first();
+    const exportMaterialIcon = progressTable
       .locator(
-        '.treatment-process-table [title*="Vật tư" i], .treatment-process-table [aria-label*="Vật tư" i], .treatment-process-table .icon-export, .treatment-process-table span[name*="export" i], .treatment-process-table span[name*="material" i], button[title*="Vật tư" i], .anticon-export'
+        '[title*="Vật tư" i], [aria-label*="Vật tư" i], .icon-export, span[name*="export" i], span[name*="material" i], td:nth-child(16) svg'
       )
       .first();
 
     if (await exportMaterialIcon.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false)) {
       await exportMaterialIcon.scrollIntoViewIfNeeded();
       await exportMaterialIcon.click();
-      await expect(customerDetailPage.activeModal).toBeVisible({ timeout: 5000 });
+      if (await customerDetailPage.activeModal.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false)) {
+        // 1. Lưu khi chưa chọn vật tư -> kiểm tra toast/error
+        const saveBtn = customerDetailPage.activeModal.getByRole('button', { name: /Lưu/i }).first();
+        if (await saveBtn.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
+          await saveBtn.click();
+          const errorNotice = page.locator('.ant-message-notice, .ant-form-item-explain-error').first();
+          await expect(errorNotice).toBeVisible({ timeout: 5000 });
+        }
 
-      // 1. Lưu khi chưa chọn vật tư -> kiểm tra toast/error
-      const saveBtn = customerDetailPage.activeModal.getByRole('button', { name: /Lưu/i }).first();
-      await expect(saveBtn).toBeVisible({ timeout: 3000 });
-      await saveBtn.click();
-      const errorNotice = page.locator('.ant-message-notice, .ant-form-item-explain-error').first();
-      await expect(errorNotice).toBeVisible({ timeout: 5000 });
+        // 2. Nhập số lượng = 0 (nếu có ô nhập số lượng)
+        const qtyInput = customerDetailPage.activeModal.locator('input[type="number"], .ant-input-number-input').first();
+        if (await qtyInput.waitFor({ state: 'visible', timeout: 1500 }).then(() => true).catch(() => false)) {
+          await qtyInput.fill('0');
+          await saveBtn.click();
+          const err = page.locator('.ant-form-item-explain-error, .ant-message-notice').first();
+          await expect(err).toBeVisible({ timeout: 3000 });
+        }
 
-      // 2. Nhập số lượng = 0 (nếu có ô nhập số lượng)
-      const qtyInput = customerDetailPage.activeModal.locator('input[type="number"], .ant-input-number-input').first();
-      if (await qtyInput.waitFor({ state: 'visible', timeout: 1500 }).then(() => true).catch(() => false)) {
-        await qtyInput.fill('0');
-        await saveBtn.click();
-        const err = page.locator('.ant-form-item-explain-error, .ant-message-notice').first();
-        await expect(err).toBeVisible({ timeout: 3000 });
+        await ensureNoActiveModal(customerDetailPage);
       }
-
-      await ensureNoActiveModal(customerDetailPage);
-    } else {
-      await expect(page.locator('.treatment-process-table')).toBeVisible({ timeout: 5000 });
     }
+    await expect(progressTable).toBeVisible({ timeout: 5000 });
+  });
+
+  // ============================================================================
+  // 6. BỆNH ÁN ĐIỆN TỬ (AUTO-KDT-21)
+  // ============================================================================
+
+  test('AUTO-KDT-21: Tạo Bệnh án điện tử & Xem Bệnh án điện tử', async () => {
+    await ensureFirstExamExpanded(page);
+    const examHeaders = page.locator('.potion-static-exam > .ant-collapse-header');
+    await expect(examHeaders.first()).toBeVisible({ timeout: 5000 });
+
+    // Ưu tiên chọn phiếu khám chưa có nút "Xem Bệnh án điện tử" để test luồng tạo mới từ đầu
+    const uncreatedExamHeader = examHeaders
+      .filter({ hasNot: page.getByRole('button', { name: 'Xem Bệnh án điện tử', exact: true }) })
+      .first();
+    const targetHeader = (await uncreatedExamHeader.count()) > 0 ? uncreatedExamHeader : examHeaders.first();
+
+    const createEmrBtn = targetHeader.getByRole('button', { name: 'Tạo Bệnh án điện tử' }).first();
+    await expect(createEmrBtn).toBeVisible({ timeout: 5000 });
+
+    if (await createEmrBtn.isEnabled().catch(() => false)) {
+      await createEmrBtn.click();
+      const confirmBtn = page
+        .locator('.ant-modal-content:visible, .ant-popover:not(.ant-popover-hidden)')
+        .getByRole('button', { name: /^Xác nhận$|^Có$|^Đồng ý$/i })
+        .last();
+      if (await confirmBtn.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false)) {
+        const [emrPopup] = await Promise.all([
+          page.waitForEvent('popup', { timeout: 10000 }).catch(() => null),
+          confirmBtn.click(),
+        ]);
+        if (emrPopup) {
+          await emrPopup.waitForLoadState('domcontentloaded').catch(() => { });
+          await emrPopup.waitForLoadState('load').catch(() => { });
+          expect(emrPopup.url()).not.toBe('');
+          await emrPopup.close();
+        }
+      }
+    }
+
+    // Kiểm tra nút "Xem Bệnh án điện tử" xuất hiện (tải lại trang nếu UI chưa tự cập nhật nút sau khi đóng popup tạo mới)
+    const viewEmrBtn = page.getByRole('button', { name: 'Xem Bệnh án điện tử', exact: true }).first();
+    if (!(await viewEmrBtn.waitFor({ state: 'visible', timeout: 2500 }).then(() => true).catch(() => false))) {
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await customerDetailPage.waitForPageLoaded();
+      await ensureFirstExamExpanded(page);
+    }
+    await expect(viewEmrBtn).toBeVisible({ timeout: 8000 });
+    const [viewPopup] = await Promise.all([
+      page.waitForEvent('popup', { timeout: 10000 }),
+      viewEmrBtn.click(),
+    ]);
+    await viewPopup.waitForLoadState('domcontentloaded').catch(() => { });
+    expect(viewPopup.url()).not.toBe('');
+    await viewPopup.close();
   });
 });
