@@ -4,12 +4,18 @@
   "description": "DentalFlow Playwright Test Automation Framework",
   "main": "index.js",
   "scripts": {
+    "test:chain": "playwright test --config=playwright.chain.config.ts",
+    "test:chain:customer-appointment": "playwright test --config=playwright.chain.config.ts customer.spec.ts appointment.spec.ts",
+    "test:chain:login": "playwright test --config=playwright.chain.config.ts login-context.spec.ts",
+    "test:chain:staff": "playwright test --config=playwright.chain.config.ts staff.spec.ts",
     "test": "playwright test",
     "test:chromium": "playwright test --project=chromium",
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui",
     "test:debug": "playwright test --debug",
-    "test:report": "playwright show-report"
+    "test:report": "playwright show-report",
+    "test:chain:customer": "playwright test --config=playwright.chain.config.ts customer.spec.ts",
+    "test:chain:appointment": "playwright test --config=playwright.chain.config.ts appointment.spec.ts"
   },
   "keywords": [
     "playwright",

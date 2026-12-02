@@ -25,5 +25,5 @@
     }
   },
   // Các file và thư mục mà TypeScript cần theo dõi và kiểm tra kiểu
-  "include": ["src/**/*", "tests/**/*", "playwright.config.ts"]
+  "include": ["src/**/*", "tests/**/*", "playwright.config.ts", "playwright.chain.config.ts"]
 }

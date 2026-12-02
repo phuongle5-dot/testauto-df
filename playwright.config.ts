@@ -48,6 +48,7 @@ if (fs.existsSync(envFilePath)) {
 export default defineConfig({
   // Thư mục chứa các file test suite (*.spec.ts và *.setup.ts)
   testDir: './tests',
+  testIgnore: '**/chain/**',
 
   // Cho phép chạy tất cả các test trong cùng 1 file một cách song song
   fullyParallel: true,

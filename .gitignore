@@ -26,3 +26,7 @@ node_modules/
 .DS_Store
 Thumbs.db
 *.log
+
+# DF Chuỗi reports and local investigation output
+/playwright-report/chain/
+/test-results/chain/

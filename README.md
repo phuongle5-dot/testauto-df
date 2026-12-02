@@ -4,6 +4,14 @@ Dự án kiểm thử tự động (Automation Testing) cho hệ thống **Denta
 
 ---
 
+## 📑 TÀI LIỆU QUẢN LÝ TEST CASES (Dành cho Tester Manual)
+
+Hệ thống tài liệu kịch bản kiểm thử viết bằng Tiếng Việt được lưu tại thư mục [`docs/test-cases/`](docs/test-cases/README.md):
+- 📘 [Tài liệu Test Cases Đăng nhập (Login)](docs/test-cases/login-testcases.md): Toàn bộ ca kiểm thử từ LILO-001 đến LILO-144.
+- 📗 [Tài liệu Test Cases Khách hàng (Customer)](docs/test-cases/customer-testcases.md): Kịch bản thêm mới hồ sơ bệnh nhân, validate trường dữ liệu (TC01 - TC06).
+
+---
+
 ## 📖 BẢNG TỔNG HỢP CÂU LỆNH (CHEATSHEET)
 
 ### 1. CÁC CÂU LỆNH CHẠY PLAYWRIGHT
