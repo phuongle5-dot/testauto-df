@@ -2,6 +2,8 @@ import { test, expect } from '../../src/fixtures/chain.fixture';
 import { CHAIN, type ChainRole } from '../../src/constants/chain.constant';
 import type { AvailableContexts } from '../../src/pages/chain-context.page';
 
+test.use({ reuseChainAuth: false });
+
 for (const role of Object.keys(CHAIN.accounts) as ChainRole[]) {
   test.describe(`Đăng nhập ${role}`, () => {
     test.use({ chainRole: role });
@@ -40,6 +42,41 @@ for (const role of Object.keys(CHAIN.accounts) as ChainRole[]) {
     });
   });
 }
+
+test('[LOG-01.c] Đăng xuất Admin chuỗi và đăng nhập lại bằng Admin cơ sở', async ({
+  page, loginPage, chainSession, chainContext,
+}) => {
+  expect(chainSession.initial.chainAvailable).toBe(true);
+
+  await test.step('Đăng xuất trên cùng tab', async () => {
+    await loginPage.logout();
+    await expect(loginPage.loginButton).toBeVisible();
+    await expect(chainContext.selector).toBeHidden();
+  });
+
+  await test.step('Đăng nhập Admin cơ sở và kiểm tra phiên mới', async () => {
+    const [response] = await Promise.all([
+      page.waitForResponse(response =>
+        new URL(response.url()).pathname === '/api/me/contexts' && response.status() === 200),
+      loginPage.login(CHAIN.clinicCode, CHAIN.accounts.branchAdmin, CHAIN.password),
+    ]);
+    const { authorization } = await response.request().allHeaders();
+    expect(Boolean(authorization) && authorization !== chainSession.headers.authorization,
+      'Yêu cầu ngữ cảnh phải dùng phiên của tài khoản mới').toBe(true);
+
+    const current = await page.request.get('/api/me/contexts', { headers: { authorization } });
+    expect(current.ok()).toBeTruthy();
+    const contexts: AvailableContexts = await current.json();
+    expect(contexts.tenantId).toBe(chainSession.initial.tenantId);
+    expect(contexts.chainAvailable).toBe(false);
+
+    const options = await chainContext.clinicOptions();
+    expect(options.sort()).toEqual(contexts.clinics.map(clinic => clinic.name).sort());
+    expect(options).toContain(CHAIN.branchA);
+    expect(options).not.toContain(CHAIN.branchC);
+    expect(options).not.toContain(CHAIN.root);
+  });
+});
 
 test.describe('Giới hạn phạm vi Admin cơ sở', () => {
   test.use({ chainRole: 'branchAdmin' });

@@ -14,7 +14,7 @@ npm.cmd run test:chain -- --headed
 npx.cmd playwright show-report playwright-report/chain
 ```
 
-Chạy Chromium với một worker để các thao tác cơ sở và nhân sự có thứ tự. Mỗi test mở browser context mới và đăng nhập qua LoginPage hiện có. Bộ test chuỗi sử dụng cấu hình riêng `playwright.chain.config.ts`. Báo cáo đặt tại `playwright-report/chain`, ảnh lỗi tại `test-results/chain`. Trace và video tắt để tránh lưu thông tin đăng nhập và token trong bản ghi mạng.
+Chạy Chromium với một worker để các thao tác cơ sở và nhân sự có thứ tự. Mỗi ca Khách hàng, Lịch hẹn và Nhân sự mở browser context riêng với trạng thái đăng nhập được nạp lại theo tài khoản. Worker đăng nhập một lần cho mỗi tài khoản và giữ trạng thái trong bộ nhớ. Các ca Login tự đăng nhập qua giao diện. Bộ test chuỗi sử dụng cấu hình riêng `playwright.chain.config.ts`. Báo cáo đặt tại `playwright-report/chain`, ảnh lỗi tại `test-results/chain`. Trace và video tắt để tránh lưu thông tin đăng nhập và token trong bản ghi mạng.
 
 ## Phạm vi tự động hóa
 
